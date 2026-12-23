@@ -1,0 +1,59 @@
+
+PLAY [Install nginx and publish the current weather] ***************************
+
+TASK [Gathering Facts] *********************************************************
+ok: [nginx-weather-vm]
+
+TASK [Require an OpenWeatherMap API key] ***************************************
+ok: [nginx-weather-vm]
+
+TASK [Install nginx] ***********************************************************
+ok: [nginx-weather-vm]
+
+TASK [Create the weather document root] ****************************************
+ok: [nginx-weather-vm]
+
+TASK [Request the current weather] *********************************************
+ok: [nginx-weather-vm]
+
+TASK [Validate the weather response] *******************************************
+ok: [nginx-weather-vm]
+
+TASK [Check for the previous observation metadata] *****************************
+ok: [nginx-weather-vm]
+
+TASK [Read the previous observation metadata] **********************************
+ok: [nginx-weather-vm]
+
+TASK [Select a stable retrieval time for this observation] *********************
+ok: [nginx-weather-vm]
+
+TASK [Record when this observation was first retrieved] ************************
+ok: [nginx-weather-vm]
+
+TASK [Save observation metadata for idempotent subsequent runs] ****************
+ok: [nginx-weather-vm]
+
+TASK [Configure the nginx weather site] ****************************************
+ok: [nginx-weather-vm]
+
+TASK [Enable the weather site] *************************************************
+ok: [nginx-weather-vm]
+
+TASK [Disable the default nginx site] ******************************************
+ok: [nginx-weather-vm]
+
+TASK [Render the weather page] *************************************************
+ok: [nginx-weather-vm]
+
+TASK [Start nginx and enable it at boot] ***************************************
+ok: [nginx-weather-vm]
+
+TASK [Apply pending nginx changes before verification] *************************
+
+TASK [Verify that the weather page responds] ***********************************
+ok: [nginx-weather-vm]
+
+PLAY RECAP *********************************************************************
+nginx-weather-vm           : ok=17   changed=0    unreachable=0    failed=0    skipped=0    rescued=0    ignored=0   
+

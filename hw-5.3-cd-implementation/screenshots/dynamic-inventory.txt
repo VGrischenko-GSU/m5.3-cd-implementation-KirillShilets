@@ -1,0 +1,21 @@
+$ VBoxManage guestproperty get nginx-weather-vm /VirtualBox/GuestInfo/Net/1/V4/IP
+Value: 192.168.56.13
+
+
+$ ansible-inventory -i vbox.yml --graph
+@all:
+  |--@ungrouped:
+  |--@nginx_weather:
+  |  |--nginx-weather-vm
+
+$ ansible nginx_weather -i vbox.yml -m ping --private-key ~/.ssh/lab53_ed25519
+nginx-weather-vm | SUCCESS => {
+    "ansible_facts": {
+        "discovered_interpreter_python": "/usr/bin/python3"
+    },
+    "changed": false,
+    "ping": "pong"
+}
+
+$ systemctl is-active virtualbox-guest-utils (on the VM)
+active
