@@ -1,0 +1,142 @@
+---
+- name: Install nginx and publish the current weather
+  hosts: nginx_weather
+  become: true
+  vars:
+    weather_api_key: "{{ lookup('env', 'OPENWEATHER_API_KEY') }}"
+  pre_tasks:
+    - name: Require an OpenWeatherMap API key
+      ansible.builtin.assert:
+        that:
+          - weather_api_key | length > 0
+        fail_msg: Set OPENWEATHER_API_KEY in the control-node environment.
+      no_log: true
+
+  tasks:
+    - name: Install nginx
+      ansible.builtin.apt:
+        name: nginx
+        state: present
+        update_cache: true
+        cache_valid_time: 3600
+
+    - name: Create the weather document root
+      ansible.builtin.file:
+        path: "{{ weather_document_root }}"
+        state: directory
+        owner: root
+        group: root
+        mode: '0755'
+
+    - name: Fetch current weather from OpenWeatherMap
+      block:
+        - name: Request the current weather
+          ansible.builtin.uri:
+            url: "https://api.openweathermap.org/data/2.5/weather?q={{ (weather_city ~ ',' ~ weather_country) | urlencode }}&appid={{ weather_api_key | urlencode }}&units={{ weather_units }}&lang={{ weather_language }}"
+            method: GET
+            status_code: 200
+            return_content: true
+            timeout: 20
+          register: weather_response
+          changed_when: false
+          no_log: true
+      rescue:
+        - name: Explain how to investigate a failed weather request
+          ansible.builtin.fail:
+            msg: The weather request failed. Check network connectivity, API key activation, and access to Current Weather Data.
+
+    - name: Validate the weather response
+      ansible.builtin.assert:
+        that:
+          - weather_response.json.main.temp is defined
+          - weather_response.json.main.humidity is defined
+          - weather_response.json.weather | length > 0
+          - weather_response.json.wind.speed is defined
+          - weather_response.json.dt is defined
+        fail_msg: OpenWeatherMap returned an incomplete weather response.
+      no_log: true
+
+    - name: Check for the previous observation metadata
+      ansible.builtin.stat:
+        path: "{{ weather_document_root }}/.observation.json"
+      register: weather_metadata_file
+
+    - name: Read the previous observation metadata
+      ansible.builtin.slurp:
+        src: "{{ weather_document_root }}/.observation.json"
+      register: previous_observation_file
+      when: weather_metadata_file.stat.exists
+
+    - name: Select a stable retrieval time for this observation
+      ansible.builtin.set_fact:
+        previous_observation: "{{ (previous_observation_file.content | b64decode | from_json) if weather_metadata_file.stat.exists else {} }}"
+
+    - name: Record when this observation was first retrieved
+      ansible.builtin.set_fact:
+        weather_retrieved_at: "{{ previous_observation.retrieved_at if (previous_observation.observation_id | default(-1) | int) == (weather_response.json.dt | int) else ansible_date_time.iso8601 }}"
+
+    - name: Save observation metadata for idempotent subsequent runs
+      ansible.builtin.copy:
+        content: "{{ {'observation_id': weather_response.json.dt | int, 'retrieved_at': weather_retrieved_at} | to_nice_json }}\n"
+        dest: "{{ weather_document_root }}/.observation.json"
+        owner: root
+        group: root
+        mode: '0644'
+
+    - name: Configure the nginx weather site
+      ansible.builtin.template:
+        src: templates/weather-nginx.conf.j2
+        dest: /etc/nginx/sites-available/weather.conf
+        owner: root
+        group: root
+        mode: '0644'
+      notify: Apply weather changes
+
+    - name: Enable the weather site
+      ansible.builtin.file:
+        src: /etc/nginx/sites-available/weather.conf
+        dest: /etc/nginx/sites-enabled/weather.conf
+        state: link
+      notify: Apply weather changes
+
+    - name: Disable the default nginx site
+      ansible.builtin.file:
+        path: /etc/nginx/sites-enabled/default
+        state: absent
+      notify: Apply weather changes
+
+    - name: Render the weather page
+      ansible.builtin.template:
+        src: templates/weather.html.j2
+        dest: "{{ weather_document_root }}/index.html"
+        owner: root
+        group: root
+        mode: '0644'
+      notify: Apply weather changes
+
+    - name: Start nginx and enable it at boot
+      ansible.builtin.service:
+        name: nginx
+        state: started
+        enabled: true
+
+    - name: Apply pending nginx changes before verification
+      ansible.builtin.meta: flush_handlers
+
+    - name: Verify that the weather page responds
+      ansible.builtin.uri:
+        url: http://127.0.0.1/
+        status_code: 200
+        return_content: false
+      changed_when: false
+
+  handlers:
+    - name: Validate nginx configuration before restarting
+      ansible.builtin.command: nginx -t
+      changed_when: false
+      listen: Apply weather changes
+    - name: Restart the nginx service
+      ansible.builtin.service:
+        name: nginx
+        state: restarted
+      listen: Apply weather changes

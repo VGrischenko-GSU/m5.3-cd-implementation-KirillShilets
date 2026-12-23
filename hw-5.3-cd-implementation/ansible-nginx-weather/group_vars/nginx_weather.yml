@@ -1,0 +1,6 @@
+---
+weather_city: Gomel
+weather_country: BY
+weather_language: ru
+weather_units: metric
+weather_document_root: /var/www/weather
