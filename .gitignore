@@ -1,0 +1,7 @@
+.env
+**/.env
+*.key
+*.pem
+*.retry
+.vault-password
+__pycache__/
